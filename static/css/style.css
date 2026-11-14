@@ -4323,6 +4323,68 @@ h6,
   .unidos-how .step p{margin:0;font-size:13px;line-height:1.4}
   .unidos-plan-list{max-height:292px!important;padding-right:9px!important}
 }
+
+/* v1.107 - Buen Fin: franja sticky compacta, sin cubrir navegación ni contenido */
+.buen-fin-banner[hidden]{display:none!important}
+.buen-fin-banner{
+  position:sticky;
+  top:72px;
+  z-index:9000;
+  width:100%;
+  padding:9px clamp(12px,3vw,34px);
+  color:#fff;
+  background:linear-gradient(100deg,#d91f36 0%,#ef334b 52%,#d91f36 100%);
+  box-shadow:0 10px 24px rgba(128,11,27,.18);
+}
+.buen-fin-inner{
+  position:relative;
+  width:min(1180px,100%);
+  min-height:58px;
+  margin:0 auto;
+  padding-right:46px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:18px;
+}
+.buen-fin-message{display:flex;align-items:center;gap:9px;min-width:0;font-size:16px;line-height:1.2}
+.buen-fin-message strong{font-size:18px;white-space:nowrap}
+.buen-fin-badges{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+.buen-fin-season,.buen-fin-discount{display:inline-flex;align-items:center;justify-content:center;min-height:29px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:950;letter-spacing:.02em;white-space:nowrap}
+.buen-fin-season{color:#402a00;background:#ffd43b;box-shadow:inset 0 -2px 0 rgba(95,63,0,.12)}
+.buen-fin-discount{color:#ffe13b;background:#10141c}
+.buen-fin-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+.buen-fin-code{display:flex;align-items:center;gap:8px;min-height:42px;padding:4px 5px 4px 13px;border:1px dashed rgba(255,255,255,.82);border-radius:13px;background:rgba(145,0,20,.15);white-space:nowrap}
+.buen-fin-code span{font-size:12px}.buen-fin-code b{font-size:15px;letter-spacing:.09em}
+.buen-fin-code button,.buen-fin-cta{border:0;border-radius:10px;font:inherit;font-weight:900;cursor:pointer;white-space:nowrap}
+.buen-fin-code button{min-height:32px;padding:0 13px;color:#171a21;background:#ffd43b}
+.buen-fin-cta{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 19px;color:#fff;background:#111722;box-shadow:0 8px 18px rgba(0,0,0,.16)}
+.buen-fin-code button:hover,.buen-fin-cta:hover{transform:translateY(-1px)}
+.buen-fin-close{position:absolute;right:0;top:50%;transform:translateY(-50%);width:36px;height:36px;border:1px solid rgba(112,0,15,.25);border-radius:10px;color:#fff;background:rgba(112,0,15,.13);font-size:22px;line-height:1;cursor:pointer}
+.sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+@media(max-width:980px){
+  .buen-fin-inner{grid-template-columns:1fr auto;gap:10px}
+  .buen-fin-message{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;font-size:13px}
+  .buen-fin-badges{grid-row:1/3}.buen-fin-message strong{font-size:15px}.buen-fin-code span{display:none}
+}
+@media(max-width:768px){
+  .buen-fin-banner{top:88px;padding:7px 8px}
+  .buen-fin-inner{min-height:92px;padding-right:32px;grid-template-columns:1fr;gap:7px}
+  .buen-fin-message{grid-template-columns:auto 1fr;font-size:12px;line-height:1.15}
+  .buen-fin-message strong{font-size:14px}
+  .buen-fin-season,.buen-fin-discount{min-height:24px;padding:0 8px;font-size:10px}
+  .buen-fin-badges{gap:4px}
+  .buen-fin-actions{justify-content:space-between;gap:7px}
+  .buen-fin-code{min-height:36px;padding:3px 3px 3px 9px;border-radius:10px}
+  .buen-fin-code b{font-size:12px}.buen-fin-code button{min-height:28px;padding:0 9px;font-size:12px}
+  .buen-fin-cta{flex:1;min-height:36px;padding:0 10px;font-size:12px}
+  .buen-fin-close{right:0;width:29px;height:29px;border-radius:8px;font-size:18px}
+}
+@media(max-width:390px){
+  .buen-fin-banner{top:86px}
+  .buen-fin-message{font-size:11px}.buen-fin-message strong{font-size:13px}
+  .buen-fin-code b{letter-spacing:.05em}.buen-fin-cta{font-size:11px}
+}
 /* v1.106 · captura real, pasos visibles en móvil y contraste de CONVERTE UNIDOS */
 .unidos-phone-screenshot{
   width:min(100%,310px);

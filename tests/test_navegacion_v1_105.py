@@ -36,11 +36,11 @@ class LandingV1105Tests(unittest.TestCase):
         self.assertIn("overflow-y:scroll!important", css)
         self.assertIn(".unidos-plan-list::-webkit-scrollbar", css)
 
-    def test_individual_landing_content_remains_unchanged(self):
+    def test_individual_landing_matches_approved_buen_fin_version(self):
         digest = hashlib.sha256((ROOT / "templates" / "index.html").read_bytes()).hexdigest()
         self.assertEqual(
             digest,
-            "a7f42decc45d4a190a431c4313e361ddf12ca583a5d3b83cd589a5ab020bd0e9",
+            "06ad6f02059494ab4e2fc12bdfeae927e11cc44cd7477f87abf9098abd2b106d",
         )
 
 

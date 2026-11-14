@@ -4,6 +4,73 @@
 
 {% block content %}
 
+<!-- v1.107: banner Buen Fin compacto; visible solo durante la campaña oficial -->
+<section
+  id="buenFinBanner"
+  class="buen-fin-banner"
+  data-visible-until="2026-11-18T05:59:59Z"
+  aria-label="Promoción Buen Fin de CONVERTE"
+  hidden
+>
+  <div class="buen-fin-inner">
+    <div class="buen-fin-message">
+      <div class="buen-fin-badges" aria-label="Buen Fin, veinticinco por ciento de descuento">
+        <span class="buen-fin-season">BUEN FIN</span>
+        <span class="buen-fin-discount">25% OFF</span>
+      </div>
+      <strong>Haz que te recuerden.</strong>
+      <span>Crea tu CONVERTE con 25% de descuento.</span>
+    </div>
+    <div class="buen-fin-actions">
+      <div class="buen-fin-code" aria-label="Código promocional FIN2026">
+        <span>Código</span>
+        <b>FIN2026</b>
+        <button id="copyBuenFinCode" type="button">Copiar</button>
+      </div>
+      <a class="buen-fin-cta" href="{{ create_url }}">Crear mi CONVERTE</a>
+    </div>
+    <button id="closeBuenFinBanner" class="buen-fin-close" type="button" aria-label="Cerrar promoción">×</button>
+  </div>
+  <span id="buenFinStatus" class="sr-only" aria-live="polite"></span>
+</section>
+
+<script>
+(function(){
+  const banner=document.getElementById("buenFinBanner");
+  if(!banner)return;
+  const visibleUntil=Date.parse(banner.dataset.visibleUntil||"");
+  const storageKey="converte_buen_fin_2026_closed";
+  let closed=false;
+  try{closed=sessionStorage.getItem(storageKey)==="1"}catch(error){}
+  if(!closed&&Number.isFinite(visibleUntil)&&Date.now()<=visibleUntil){banner.hidden=false}
+  const copyButton=document.getElementById("copyBuenFinCode");
+  const status=document.getElementById("buenFinStatus");
+  function fallbackCopy(){
+    const field=document.createElement("textarea");
+    field.value="FIN2026";
+    field.setAttribute("readonly","");
+    field.style.position="fixed";
+    field.style.opacity="0";
+    document.body.appendChild(field);
+    field.select();
+    const copied=document.execCommand("copy");
+    field.remove();
+    return copied;
+  }
+  copyButton.addEventListener("click",async function(){
+    let copied=false;
+    try{await navigator.clipboard.writeText("FIN2026");copied=true}catch(error){copied=fallbackCopy()}
+    copyButton.textContent=copied?"Copiado":"FIN2026";
+    status.textContent=copied?"Código FIN2026 copiado.":"Copia el código FIN2026.";
+    window.setTimeout(function(){copyButton.textContent="Copiar"},1800);
+  });
+  document.getElementById("closeBuenFinBanner").addEventListener("click",function(){
+    banner.hidden=true;
+    try{sessionStorage.setItem(storageKey,"1")}catch(error){}
+  });
+})();
+</script>
+
 <!-- v1.099: acceso a CONVERTE UNIDOS en una pestaña nueva -->
 <!-- v1.098: selector entre CONVERTE individual y CONVERTE UNIDOS -->
 <!-- v1.094: optimización de carga de videos sin cambios visuales -->
