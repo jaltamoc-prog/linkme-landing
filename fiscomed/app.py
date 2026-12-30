@@ -50,7 +50,12 @@ def google(action,payload=None):
     with urlopen(req,timeout=32) as r:
         raw=r.read(25000001 if action=="report" else 150000)
         if action=="report" and len(raw)>25000000:raise ValueError("Reporte demasiado grande")
-    result=json.loads(raw)
+    try:
+        result=json.loads(raw)
+    except json.JSONDecodeError:
+        low=raw.lower()
+        print("FISCO_DIAG: response_shape html="+str(b"<html" in low)+" login="+str(any(x in low for x in (b"accounts.google.com",b"servicelogin",b"sign in",b"iniciar sesi")))+" permission="+str(any(x in low for x in (b"permission",b"permisos",b"access denied")))+" script_error="+str(any(x in low for x in (b"script function not found",b"referenceerror",b"exception",b"typeerror")))+" empty="+str(len(raw)==0),flush=True)
+        raise
     if not isinstance(result,dict) or "ok" not in result:raise ValueError("Respuesta inválida")
     return result
 def startup_agenda_diagnostic():
