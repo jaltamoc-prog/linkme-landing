@@ -53,6 +53,22 @@ def google(action,payload=None):
     result=json.loads(raw)
     if not isinstance(result,dict) or "ok" not in result:raise ValueError("Respuesta inválida")
     return result
+def startup_agenda_diagnostic():
+    try:
+        r=google("availability_read")
+        import admin
+        if not r.get("ok"):
+            code=r.get("code") if r.get("code") in ("disabled","unauthorized","invalid","unavailable") else "other"
+            print("FISCO_DIAG: google_result="+str(code),flush=True)
+        else:
+            try:
+                admin.availability_clean(r)
+                print("FISCO_DIAG: availability_ok",flush=True)
+            except Exception as exc:
+                print("FISCO_DIAG: invalid_availability_type="+type(exc).__name__+" slot_count="+str(len(r.get("days",[{}])[0].get("slots",[])) if r.get("days") else 0),flush=True)
+    except Exception as exc:
+        print("FISCO_DIAG: connection_error="+type(exc).__name__+" http_status="+str(getattr(exc,"code","none")),flush=True)
+if os.getenv("RENDER")=="true": startup_agenda_diagnostic()
 def valid_booking(d):
     if not isinstance(d,dict) or d.get("website") or d.get("consent") is not True:return None
     fields={"name":100,"email":150,"phone":25,"category":30,"mode":20,"date":10,"time":5,"request_id":40}
