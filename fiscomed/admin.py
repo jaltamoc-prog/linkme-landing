@@ -57,7 +57,7 @@ def range_values(env):
 def clean_rows(r):
     if not isinstance(r,dict) or not r.get("ok") or not isinstance(r.get("rows"),list):
         raise RuntimeError("too_many" if isinstance(r,dict) and r.get("code")=="too_many" else "unavailable")
-    keys={"id":80,"registered":50,"date":10,"time":5,"name":100,"age":10,"city":80,"email":150,"phone":25,"category":120,"mode":60,"consent":30,"privacy":32,"status":30,"storage":30}
+    keys={"id":80,"registered":50,"date":10,"time":5,"name":100,"age":10,"city":80,"email":150,"phone":25,"category":120,"regimen":120,"tema":500,"mode":60,"consent":30,"privacy":32,"status":30,"storage":30}
     records=[]
     for item in r["rows"]:
         if not isinstance(item,dict):raise RuntimeError("unavailable")
@@ -80,9 +80,9 @@ def dashboard(a,b,rows=None,error=""):
     table=""
     if rows is not None:
         if rows:
-            table='<div class="tablewrap"><table><thead><tr><th>Fecha y hora (CDMX)</th><th>Nombre / edad</th><th>Ciudad</th><th>Contacto</th><th>Motivo / modalidad</th><th>Estado</th><th>PDF</th></tr></thead><tbody>'
+            table='<div class="tablewrap"><table><thead><tr><th>Fecha y hora (CDMX)</th><th>Nombre / edad</th><th>Ciudad</th><th>Contacto</th><th>Régimen / tema / modalidad</th><th>Estado</th><th>PDF</th></tr></thead><tbody>'
             for r in rows:
-                table+=f'<tr><td><strong>{esc(pretty_date(r["date"]))}</strong><small>{esc(r["time"])} h</small></td><td><strong>{esc(r["name"])}</strong><small>{esc(r["age"])+" años" if r["age"] else "Edad no indicada"}</small></td><td>{esc(r["city"])}</td><td>{esc(r["phone"])}<small>{esc(r["email"])}</small></td><td>{esc(r["category"])}<small>{esc(r["mode"])}</small></td><td><span class="pill">{esc(r["status"])}</span>'+('<small>Registro pendiente en Sheets</small>' if r["storage"]!="Sheets" else "")+'</td><td><a class="btn secondary" href="/admin/citas.pdf?'+esc(urlencode({"desde":r["date"],"hasta":r["date"],"id":r["id"]}))+'">Descargar PDF</a></td></tr>'
+                table+=f'<tr><td><strong>{esc(pretty_date(r["date"]))}</strong><small>{esc(r["time"])} h</small></td><td><strong>{esc(r["name"])}</strong><small>{esc(r["age"])+" años" if r["age"] else "Edad no indicada"}</small></td><td>{esc(r["city"])}</td><td>{esc(r["phone"])}<small>{esc(r["email"])}</small></td><td>{esc(r["regimen"] or r["category"])}<small>{esc(r["tema"])}</small><small>{esc(r["mode"])}</small></td><td><span class="pill">{esc(r["status"])}</span>'+('<small>Registro pendiente en Sheets</small>' if r["storage"]!="Sheets" else "")+'</td><td><a class="btn secondary" href="/admin/citas.pdf?'+esc(urlencode({"desde":r["date"],"hasta":r["date"],"id":r["id"]}))+'">Descargar PDF</a></td></tr>'
             table+='</tbody></table></div>'
         else:table='<div class="empty">No hay citas vigentes en el periodo seleccionado.</div>'
     count=f'<span class="count">{len(rows)} citas</span>' if rows is not None else ""
@@ -191,7 +191,7 @@ def make_pdf(a,b,rows):
     def item(label,value):return Paragraph(f"<b>{esc(label)}:</b> {esc(value) or 'No registrado'}",field)
     for i,r in enumerate(rows,1):
         top=Paragraph(f'{i:02d} | {esc(pretty_date(r["date"]))} · {esc(r["time"])} h · {esc(r["status"])}',head)
-        content=[[top,""],[item("Nombre",r["name"]),item("Edad",r["age"])],[item("Ciudad / estado",r["city"]),item("Teléfono",r["phone"])],[item("Correo",r["email"]),item("Modalidad",r["mode"])],[item("Motivo general",r["category"]),item("Registro (CDMX)",r["registered"])],[item("Consentimiento",r["consent"]),item("Aviso",r["privacy"])]]
+        content=[[top,""],[item("Nombre",r["name"]),item("Edad",r["age"])],[item("Ciudad / estado",r["city"]),item("Teléfono",r["phone"])],[item("Correo",r["email"]),item("Modalidad",r["mode"])],[item("Régimen fiscal",r["regimen"] or r["category"]),item("Registro (CDMX)",r["registered"])],[item("Tema",r["tema"]),""],[item("Consentimiento",r["consent"]),item("Aviso",r["privacy"])]]
         if r["storage"]!="Sheets":content.append([Paragraph("Registro disponible en Calendar; pendiente de sincronización en Sheets.",field),""])
         width=doc.width
         table=Table(content,colWidths=[width*.57,width*.43],hAlign="LEFT")
@@ -285,3 +285,4 @@ def handle(env,start,reply,google,limited,ip):
         pdf=make_pdf(a,b,selected)
     except Exception:return send("503 Service Unavailable",dashboard(a,b,rows=rows,error="No se pudo generar el PDF. Intente nuevamente."))
     return send("200 OK",pdf,"application/pdf",extra=(("Content-Disposition",f'attachment; filename="FISCOMED_Cita_{a}_{identifiers[0][:12]}.pdf"'),))
+

@@ -1,5 +1,5 @@
 /*
- * FISCOMED v1.4 | Google Apps Script / Sheets.
+ * FISCOMED v3.1 | Google Apps Script / Sheets.
  * Ejecutar como propietario del calendario. Requiere servicio avanzado Calendar API.
  * Configurar en Propiedades de la secuencia de comandos:
  * SECRET (>=32 caracteres), CALENDAR_ID (calendario dedicado),
@@ -16,6 +16,7 @@ const DURATION_MS = 30 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const ADDRESS = 'Av. Universidad 1134, colonia Xoco, Benito Juárez, Ciudad de México';
 const CATEGORIES = {contabilidad:'Contabilidad',impuestos:'Impuestos',asesoria:'Asesoría fiscal',otro:'Otra consulta'};
+const REGIMENES = {"pf_resico": "Persona física · RESICO", "pf_empresarial_profesional": "Persona física · Actividades empresariales y profesionales", "pf_salarios": "Persona física · Sueldos y salarios / asimilados", "pf_arrendamiento": "Persona física · Arrendamiento", "pf_plataformas": "Persona física · Plataformas tecnológicas", "pf_otro": "Otro régimen de persona física", "pm_general": "Persona moral · Régimen general", "pm_resico": "Persona moral · RESICO", "pm_no_lucrativa": "Persona moral · Fines no lucrativos", "pm_otro": "Otro régimen de persona moral", "varios": "Más de un régimen", "no_se": "No sé cuál es mi régimen", "sin_registro": "Aún no estoy inscrito en el RFC"};
 function json_(x){ return ContentService.createTextOutput(JSON.stringify(x)).setMimeType(ContentService.MimeType.JSON); }
 function config_(){
   const p=PropertiesService.getScriptProperties();
@@ -66,11 +67,11 @@ function candidates_(now,selected){
 function slots_(cfg){
  const policy=readAvailability_();
  const cand=candidates_(new Date(),policy.selected);
- if(!cand.length)return {ok:true,slots:{},policy:'manual-v14'};
+ if(!cand.length)return {ok:true,slots:{},policy:'manual-v14',form_version:31};
  const busy=getBusy_(cfg,cand[0].start,cand[cand.length-1].end);
  const slots={};
  for(const c of cand){if(isFree_(busy,c.start,c.end)){(slots[c.day]||(slots[c.day]=[])).push(c.hour);}}
- return {ok:true,slots,policy:'manual-v14'};
+ return {ok:true,slots,policy:'manual-v14',form_version:31};
 }
 // Privado: solamente vía POST autenticado desde Render y sesión administrativa.
 function availabilityRead_(cfg){
@@ -97,7 +98,8 @@ function availabilitySave_(q){
 }
 function checked_(d){
  const max={name:100,email:150,phone:25,category:30,mode:20,date:10,time:5,request_id:40,privacy_version:32};
- if(d.consent!==true||!['2026-12-28-v2','2026-12-28-v3','2026-12-29-v4'].includes(d.privacy_version))return false;
+ if(d.consent!==true||!['2026-12-28-v2','2026-12-28-v3','2026-12-29-v4','2026-12-30-v5'].includes(d.privacy_version))return false;
+ if(d.action==='book_v31'&&(d.privacy_version!=='2026-12-30-v5'||!Object.prototype.hasOwnProperty.call(REGIMENES,d.regimen)||typeof d.tema!=='string'||!d.tema.trim()||d.tema.length>500||/[\x00-\x1f]/.test(d.tema)))return false;
  for(const k of Object.keys(max))if(typeof d[k]!=='string'||!d[k].trim()||d[k].length>max[k]||/[\x00-\x1f]/.test(d[k]))return false;
  if(typeof d.city!=='string'||d.city.length>80||/[\x00-\x1f]/.test(d.city))return false;
  return (d.age===''||(Number.isInteger(d.age)&&d.age>=18&&d.age<=120))&&Object.prototype.hasOwnProperty.call(CATEGORIES,d.category)&&['video','presencial'].includes(d.mode)&&/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(d.email)&&/^[+\d ()-]{8,25}$/.test(d.phone)&&d.phone.replace(/\D/g,'').length>=8&&d.phone.replace(/\D/g,'').length<=15&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&/^(15|16):(00|30)$/.test(d.time)&&/^[0-9A-Fa-f-]{32,36}$/.test(d.request_id);
@@ -106,7 +108,7 @@ function digest_(value){return Utilities.computeDigest(Utilities.DigestAlgorithm
 function existing_(cfg,id){
  try{return Calendar.Events.get(cfg.cal,id);}catch(e){if(/not found|404/i.test(String(e)))return null;throw e;}
 }
-const HEADERS=['ID cita','Registro (CDMX)','Fecha original','Hora original','Nombre','Edad','Ciudad / estado','Correo','Teléfono','Motivo','Modalidad','Consentimiento','Versión de aviso'];
+const HEADERS=['ID cita','Registro (CDMX)','Fecha original','Hora original','Nombre','Edad','Ciudad / estado','Correo','Teléfono','Motivo','Modalidad','Consentimiento','Versión de aviso','Régimen fiscal','Breve explicación del tema'];
 function sheet_(cfg,createTab){
  if(!cfg.sheet)throw Error('sheet_not_configured');
  const doc=SpreadsheetApp.openById(cfg.sheet);
@@ -116,6 +118,22 @@ function sheet_(cfg,createTab){
  if(sh.getLastRow()===0&&createTab){sh.getRange(1,1,1,HEADERS.length).setValues([HEADERS]);sh.setFrozenRows(1);sh.getRange(1,1,1,HEADERS.length).setFontWeight('bold').setBackground('#29485f').setFontColor('#ffffff');}
  if(sh.getLastRow()===0||sh.getRange(1,1,1,HEADERS.length).getDisplayValues()[0].join('|')!==HEADERS.join('|'))throw Error('sheet_header_mismatch');
  return sh;
+}
+// Migración explícita, idempotente: nunca borra registros ni modifica las primeras 13 columnas.
+function migrateFiscomedV31(){
+ const lock=LockService.getScriptLock();lock.waitLock(15000);
+ try{
+  const cfg=config_(),sh=SpreadsheetApp.openById(cfg.sheet).getSheetByName('Citas');
+  if(!sh||sh.getLastRow()<1)throw Error('sheet_tab_missing');
+  if(sh.getRange(1,1,1,13).getDisplayValues()[0].join('|')!==HEADERS.slice(0,13).join('|'))throw Error('sheet_header_mismatch');
+  if(sh.getMaxColumns()<15)sh.insertColumnsAfter(sh.getMaxColumns(),15-sh.getMaxColumns());
+  const range=sh.getRange(1,14,sh.getLastRow(),2);
+  const values=range.getDisplayValues(),formulas=range.getFormulas();
+  if(values[0].join('|')===HEADERS.slice(13).join('|')){console.log('Migración ya realizada.');return;}
+  if(values.some(row=>row.some(v=>v!==''))||formulas.some(row=>row.some(v=>v!=='')))throw Error('columns_14_15_not_empty');
+  sh.getRange(1,14,1,2).setValues([HEADERS.slice(13)]).setFontWeight('bold').setBackground('#29485f').setFontColor('#ffffff');
+  SpreadsheetApp.flush();console.log('Migración FISCOMED 3.1 realizada. Citas anteriores conservadas.');
+ }finally{lock.releaseLock();}
 }
 function initializeSheet(){
  const props=PropertiesService.getScriptProperties(),lock=LockService.getScriptLock();
@@ -133,9 +151,9 @@ function eventRecord_(e){
  const start=new Date(e.start.dateTime),registered=p.consentAt?new Date(p.consentAt):new Date(e.created||e.start.dateTime);
  const a=(e.attendees||[]).find(x=>!x.organizer&&x.email);
  const mode=p.mode||(e.location?'presencial':'video');
- return {id:e.id,registered:Utilities.formatDate(registered,TZ,'yyyy-MM-dd HH:mm:ss'),date:formatDay_(start),time:Utilities.formatDate(start,TZ,'HH:mm'),name:p.contactName||'',age:p.contactAge||'',city:p.contactCity||'',email:a?a.email:'',phone:p.contactPhone||'',category:CATEGORIES[p.category]||p.category||'',mode:mode==='presencial'?'Presencial':'Google Meet',consent:p.consent==='express'?'Expreso':'No registrado',privacy:p.privacyVersion||''};
+ return {id:e.id,registered:Utilities.formatDate(registered,TZ,'yyyy-MM-dd HH:mm:ss'),date:formatDay_(start),time:Utilities.formatDate(start,TZ,'HH:mm'),name:p.contactName||'',age:p.contactAge||'',city:p.contactCity||'',email:a?a.email:'',phone:p.contactPhone||'',category:CATEGORIES[p.category]||p.category||'',mode:mode==='presencial'?'Presencial':'Google Meet',consent:p.consent==='express'?'Expreso':'No registrado',privacy:p.privacyVersion||'',regimen:REGIMENES[p.regimen]||p.regimen||'',tema:p.tema||''};
 }
-function recordValues_(r){return [r.id,r.registered,r.date,r.time,r.name,r.age,r.city,r.email,r.phone,r.category,r.mode,r.consent,r.privacy].map(safeCell_);}
+function recordValues_(r){return [r.id,r.registered,r.date,r.time,r.name,r.age,r.city,r.email,r.phone,r.category,r.mode,r.consent,r.privacy,r.regimen,r.tema].map(safeCell_);}
 function writeBooking_(sh,event){
  const r=eventRecord_(event);if(!r)throw Error('booking_metadata_missing');
  if(sh.getLastRow()>1){const found=sh.getRange(2,1,sh.getLastRow()-1,1).createTextFinder(r.id).matchEntireCell(true).findNext();if(found)return;}
@@ -147,7 +165,7 @@ function savedRows_(sh){
  const out={};
  if(sh.getLastRow()<2)return out;
  const values=sh.getRange(2,1,sh.getLastRow()-1,HEADERS.length).getDisplayValues();
- for(const x of values){if(!x[0])continue;out[x[0]]={id:x[0],registered:x[1],date:x[2],time:x[3],name:x[4],age:x[5],city:x[6],email:x[7],phone:x[8],category:x[9],mode:x[10],consent:x[11],privacy:x[12]};}
+ for(const x of values){if(!x[0])continue;out[x[0]]={id:x[0],registered:x[1],date:x[2],time:x[3],name:x[4],age:x[5],city:x[6],email:x[7],phone:x[8],category:x[9],mode:x[10],consent:x[11],privacy:x[12],regimen:x[13]||'',tema:x[14]||''};}
  return out;
 }
 function historySheet_(cfg,create){
@@ -205,7 +223,7 @@ function book_(cfg,d){
  const lock=LockService.getScriptLock();
  if(!lock.tryLock(12000))return {ok:false,code:'retry'};
  try{
-  const id=digest_('fiscomed:'+d.request_id.toLowerCase()), fingerprint=digest_([d.email,d.date,d.time,d.mode,d.category].join('|')+(d.action==='book_v20'?'|'+JSON.stringify(d.chat_history):''));
+  const id=digest_('fiscomed:'+d.request_id.toLowerCase()), fingerprint=digest_([d.email,d.date,d.time,d.mode,d.category].join('|')+(d.action==='book_v20'?'|'+JSON.stringify(d.chat_history):'')+(d.action==='book_v31'?'|'+JSON.stringify([d.regimen,d.tema]):''));
   const sh=sheet_(cfg,false); // Verificar almacenamiento antes de crear la cita.
   const prior=existing_(cfg,id);
   if(prior){
@@ -217,7 +235,7 @@ function book_(cfg,d){
   const c=candidates_(new Date(),readAvailability_().selected).find(x=>x.day===d.date&&x.hour===d.time);
   if(!c)return {ok:false,code:'busy'};
   if(!isFree_(getBusy_(cfg,c.start,c.end),c.start,c.end))return {ok:false,code:'busy'};
-  const resource={id,summary:'FISCOMED | Valoración fiscal',visibility:'private',start:{dateTime:c.start.toISOString(),timeZone:TZ},end:{dateTime:c.end.toISOString(),timeZone:TZ},description:'Primera valoración fiscal sin costo. Duración: 30 minutos.',attendees:[{email:d.email}],guestsCanInviteOthers:false,guestsCanSeeOtherGuests:false,extendedProperties:{private:{fingerprint,privacyVersion:d.privacy_version,consent:'express',consentAt:new Date().toISOString(),source:'fiscomed.converte.uno',contactName:d.name,contactAge:String(d.age),contactCity:d.city,contactPhone:d.phone,category:d.category,mode:d.mode,chatShared:d.action==='book_v20'&&d.chat_consent?'yes':'no'}}};
+  const resource={id,summary:'FISCOMED | Valoración fiscal',visibility:'private',start:{dateTime:c.start.toISOString(),timeZone:TZ},end:{dateTime:c.end.toISOString(),timeZone:TZ},description:'Primera valoración fiscal sin costo. Duración: 30 minutos.',attendees:[{email:d.email}],guestsCanInviteOthers:false,guestsCanSeeOtherGuests:false,extendedProperties:{private:{fingerprint,privacyVersion:d.privacy_version,consent:'express',consentAt:new Date().toISOString(),source:'fiscomed.converte.uno',contactName:d.name,contactAge:String(d.age),contactCity:d.city,contactPhone:d.phone,category:d.category,mode:d.mode,...(d.action==='book_v31'?{regimen:d.regimen,tema:d.tema}:{}),chatShared:d.action==='book_v20'&&d.chat_consent?'yes':'no'}}};
   if(d.mode==='presencial')resource.location=ADDRESS;
   if(d.mode==='video')resource.conferenceData={createRequest:{requestId:id,conferenceSolutionKey:{type:'hangoutsMeet'}}};
   let event=Calendar.Events.insert(resource,cfg.cal,{conferenceDataVersion:1,sendUpdates:'all'});
@@ -226,7 +244,7 @@ function book_(cfg,d){
   // Google puede generar los datos de Meet de manera asíncrona. La invitación del
   // calendario se actualiza cuando la conferencia se crea; el servicio no promete un enlace inmediato.
   try{
-   if(cfg.notify&&MailApp.getRemainingDailyQuota()>0)MailApp.sendEmail(cfg.notify,'Nueva cita | FISCOMED','Se reservó una cita en el calendario de FISCOMED.\n\nNombre: '+d.name+'\nEdad: '+d.age+'\nCiudad: '+d.city+'\nCorreo: '+d.email+'\nTeléfono: '+d.phone+'\nMotivo general: '+CATEGORIES[d.category]+'\nModalidad: '+d.mode+'\nFecha: '+d.date+' '+d.time+' (CDMX)\nConsentimiento expreso: '+d.privacy_version+'\nReferencia: '+event.id+'\n\nNo reenvíe datos personales fuera del despacho.');
+   if(cfg.notify&&MailApp.getRemainingDailyQuota()>0)MailApp.sendEmail(cfg.notify,'Nueva cita | FISCOMED','Se reservó una cita en el calendario de FISCOMED.\n\nNombre: '+d.name+'\nEdad: '+d.age+'\nCiudad: '+d.city+'\nCorreo: '+d.email+'\nTeléfono: '+d.phone+'\n'+(d.action==='book_v31'?'Régimen fiscal: '+REGIMENES[d.regimen]+'\nTema: '+d.tema:'Motivo general: '+CATEGORIES[d.category])+'\nModalidad: '+d.mode+'\nFecha: '+d.date+' '+d.time+' (CDMX)\nConsentimiento expreso: '+d.privacy_version+'\nReferencia: '+event.id+'\n\nNo reenvíe datos personales fuera del despacho.');
   }catch(e){ console.warn('No fue posible enviar aviso interno; la cita existe en Calendar.'); }
   return {ok:true};
  }finally{lock.releaseLock();}
@@ -236,7 +254,7 @@ function doPost(e){
   const q=JSON.parse(e.postData.contents),cfg=config_();
   if(cfg.secret.length<32||!cfg.cal||!equal_(q.secret,cfg.secret))return json_({ok:false,code:'unauthorized'});
   if(q.action==='slots'){sheet_(cfg,false);return json_(slots_(cfg));}
-  if(q.action==='book'||q.action==='book_v14'||q.action==='book_v20')return json_(book_(cfg,q));
+  if(q.action==='book'||q.action==='book_v14'||q.action==='book_v20'||q.action==='book_v31')return json_(book_(cfg,q));
   if(q.action==='report')return json_(report_(cfg,q));
   if(q.action==='availability_policy')return json_({ok:true,policy:'manual-v14'});
   if(q.action==='availability_read')return json_(availabilityRead_(cfg));
@@ -283,3 +301,4 @@ function setupFiscomed(){
  testConfiguration();
  console.log('Agenda preparada. Copie SECRET desde Configuración del proyecto > Propiedades de la secuencia de comandos. Manténgalo privado. Después publique la aplicación web y configure Render.');
 }
+

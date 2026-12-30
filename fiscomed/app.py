@@ -1,4 +1,4 @@
-"""FISCOMED v1.5 - servidor WSGI; sin almacenamiento local de datos de visitantes."""
+"""FISCOMED v3.1 - servidor WSGI; sin almacenamiento local de datos de visitantes."""
 import json, os, re, html, mimetypes, time, threading
 from pathlib import Path
 from collections import defaultdict, deque
@@ -7,7 +7,8 @@ from urllib.parse import urlparse
 from urllib.error import URLError
 from datetime import date
 ROOT=Path(__file__).resolve().parent
-PRIVACY_VERSION="2026-12-29-v4"
+PRIVACY_VERSION="2026-12-30-v5"
+REGIMENES={'pf_resico': 'Persona física · RESICO', 'pf_empresarial_profesional': 'Persona física · Actividades empresariales y profesionales', 'pf_salarios': 'Persona física · Sueldos y salarios / asimilados', 'pf_arrendamiento': 'Persona física · Arrendamiento', 'pf_plataformas': 'Persona física · Plataformas tecnológicas', 'pf_otro': 'Otro régimen de persona física', 'pm_general': 'Persona moral · Régimen general', 'pm_resico': 'Persona moral · RESICO', 'pm_no_lucrativa': 'Persona moral · Fines no lucrativos', 'pm_otro': 'Otro régimen de persona moral', 'varios': 'Más de un régimen', 'no_se': 'No sé cuál es mi régimen', 'sin_registro': 'Aún no estoy inscrito en el RFC'}
 CATEGORIES={"contabilidad":"Contabilidad","impuestos":"Impuestos","asesoria":"Asesoría fiscal","otro":"Otra consulta"}
 MODES={"video"}
 RATE=defaultdict(deque)
@@ -55,12 +56,16 @@ def google(action,payload=None):
     return result
 def valid_booking(d):
     if not isinstance(d,dict) or d.get("website") or d.get("consent") is not True:return None
-    fields={"name":100,"email":150,"phone":25,"category":30,"mode":20,"date":10,"time":5,"request_id":40}
+    fields={"name":100,"email":150,"phone":25,"regimen":40,"mode":20,"date":10,"time":5,"request_id":40}
     out={}
     for key,limit in fields.items():
         val=d.get(key)
         if not isinstance(val,str) or not val.strip() or len(val)>limit or any(ord(c)<32 for c in val):return None
         out[key]=val.strip()
+    tema=d.get("tema")
+    if not isinstance(tema,str) or not tema.strip() or len(tema)>500 or any(ord(c)<32 and c not in "\r\n\t" for c in tema):return None
+    out["tema"]=" ".join(tema.split())
+    out["category"]="otro" # Compatibilidad de los registros históricos.
     city=d.get("city","")
     if not isinstance(city,str) or len(city)>80 or any(ord(c)<32 for c in city):return None
     out["city"]=city.strip()
@@ -69,7 +74,7 @@ def valid_booking(d):
         age="" if age_raw in ("",None) else int(age_raw)
         date.fromisoformat(out["date"])
     except (ValueError,TypeError,OverflowError):return None
-    if (age!="" and (isinstance(age_raw,bool) or isinstance(age_raw,float) or not 18<=age<=120)) or out["category"] not in CATEGORIES or out["mode"] not in MODES:return None
+    if (age!="" and (isinstance(age_raw,bool) or isinstance(age_raw,float) or not 18<=age<=120)) or out["regimen"] not in REGIMENES or out["mode"] not in MODES:return None
     if not re.fullmatch(r"[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+",out["email"]) or not re.fullmatch(r"[+\d ()-]{8,25}",out["phone"]) or not 8<=len(re.sub(r"\D","",out["phone"]))<=15:return None
     if not re.fullmatch(r"(15|16):(00|30)",out["time"]) or not re.fullmatch(r"[0-9a-fA-F-]{32,36}",out["request_id"]):return None
     history=d.get("chat_history",[])
@@ -90,10 +95,10 @@ def privacy_page():
     name=html.escape(name or "Responsable pendiente de confirmar")
     contact=html.escape(contact or "fiscomedmx@gmail.com")
     address=html.escape(os.getenv("PRIVACY_ADDRESS", "Domicilio completo pendiente de confirmar"))
-    return f"""<!doctype html><html lang="es-MX"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Aviso de privacidad | FISCOMED</title><body><main style="max-width:780px;margin:40px auto;padding:20px;font-family:Arial;line-height:1.6"><a href="/">Volver</a><h1>Aviso de privacidad</h1><p>{name}, con domicilio en {address}, es responsable de los datos personales que proporcione para solicitar su cita. Contacto: {contact}.</p><p>Recabamos nombre, correo electrónico, teléfono, motivo general y horario para gestionar, confirmar y dar seguimiento a la valoración. Utilizamos proveedores de alojamiento y Google Calendar, Google Meet, correo electrónico y Google Sheets para prestar el servicio.</p><p>Puede solicitar el acceso, rectificación, cancelación u oposición al tratamiento de sus datos y revocar su consentimiento escribiendo a {contact}. Envíe su nombre, la solicitud y un medio para recibir respuesta. No envíe documentos fiscales ni contraseñas en el formulario de cita.</p><p>Las actualizaciones del aviso se publicarán en esta página.</p></main></body></html>"""
+    return f"""<!doctype html><html lang="es-MX"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Aviso de privacidad | FISCOMED</title><body><main style="max-width:780px;margin:40px auto;padding:20px;font-family:Arial;line-height:1.6"><a href="/">Volver</a><h1>Aviso de privacidad</h1><p>{name}, con domicilio en {address}, es responsable de los datos personales que proporcione para solicitar su cita. Contacto: {contact}.</p><p>Recabamos nombre, correo electrónico, teléfono, régimen fiscal, breve explicación de la consulta y horario para gestionar, confirmar y dar seguimiento a la valoración. Utilizamos proveedores de alojamiento y Google Calendar, Google Meet, correo electrónico y Google Sheets para prestar el servicio.</p><p>Puede solicitar el acceso, rectificación, cancelación u oposición al tratamiento de sus datos y revocar su consentimiento escribiendo a {contact}. Envíe su nombre, la solicitud y un medio para recibir respuesta. No envíe documentos fiscales ni contraseñas en el formulario de cita.</p><p>Las actualizaciones del aviso se publicarán en esta página.</p></main></body></html>"""
 def app(env,start):
     path=env.get("PATH_INFO","/");method=env.get("REQUEST_METHOD","GET")
-    if path=="/healthz":return js(start,"200 OK",{"ok":True,"version":"3.0"})
+    if path=="/healthz":return js(start,"200 OK",{"ok":True,"version":"3.1"})
     if path=="/robots.txt" and method=="GET":return reply(start,"200 OK","User-agent: *\nDisallow: /api/\nDisallow: /admin/\nSitemap: https://www.fiscomed.converte.uno/sitemap.xml\n","text/plain; charset=utf-8")
     if path=="/sitemap.xml" and method=="GET":return reply(start,"200 OK",'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://www.fiscomed.converte.uno/</loc></url></urlset>',"application/xml; charset=utf-8")
     if path=="/" and method in ("GET","HEAD"):
@@ -118,7 +123,7 @@ def app(env,start):
         if limited("slots:"+ip,80):return fail(start,"Demasiadas solicitudes. Intente más tarde.","429 Too Many Requests")
         try:
             r=google("slots")
-            if not r.get("ok") or r.get("policy")!="manual-v14":return fail(start,"La agenda no está disponible en este momento.","503 Service Unavailable","agenda_upgrade")
+            if not r.get("ok") or r.get("policy")!="manual-v14" or r.get("form_version")!=31:return fail(start,"La agenda no está disponible en este momento.","503 Service Unavailable","agenda_upgrade")
             return js(start,"200 OK",{"ok":True,"slots":r.get("slots",{})})
         except Exception:return fail(start,"No se pudo consultar la agenda.","503 Service Unavailable")
     if path=="/api/book" and method=="POST":
@@ -133,7 +138,7 @@ def app(env,start):
         except (ValueError,TypeError,UnicodeError):d=None
         if d is None:return fail(start,"Revise sus datos, consentimiento y horario.")
         try:
-            r=google("book_v14",d)
+            r=google("book_v31",d)
             if r.get("ok"):
                 return js(start,"200 OK",{"ok":True,"date":d["date"],"time":d["time"]})
             if r.get("code")=="busy":return fail(start,"El horario dejó de estar disponible.","409 Conflict","busy")
@@ -147,3 +152,4 @@ if __name__=="__main__":
     port=int(os.getenv("PORT","8000"))
     print(f"FISCOMED en http://127.0.0.1:{port}")
     make_server("0.0.0.0",port,app).serve_forever()
+
