@@ -105,7 +105,7 @@ def availability_clean(r):
         day=date.fromisoformat(row["date"])
         if day in seen or not earliest<=day<=last or day.weekday()>4:raise RuntimeError("availability_unavailable")
         seen.add(day);slots=row["slots"]
-        if not isinstance(slots,list) or len(slots)!=7:raise RuntimeError("availability_unavailable")
+        if not isinstance(slots,list) or len(slots)!=len(HOURS):raise RuntimeError("availability_unavailable")
         times=[]
         for slot in slots:
             hour=slot["time"]
