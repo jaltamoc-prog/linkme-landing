@@ -41,7 +41,9 @@ def limited(key, limit=25, window=300):
         times.append(now);return False
 def google(action,payload=None):
     active,approved,url,secret,_,_=config()
-    if not active: return {"ok":False,"code":"disabled","message":"La agenda aún no está habilitada."}
+    u=urlparse(url)
+    if len(secret)<32 or u.scheme!="https" or u.hostname!="script.google.com" or not u.path.endswith("/exec"):
+        return {"ok":False,"code":"disabled","message":"La conexión con Google no está configurada."}
     data={"action":action,"secret":secret}
     if payload:data.update(payload)
     req=Request(url,data=json.dumps(data).encode(),headers={"Content-Type":"application/json","Accept":"application/json","User-Agent":"FISCOMED/1.0"},method="POST")
@@ -112,6 +114,7 @@ def app(env,start):
         import admin
         return admin.handle(env,start,reply,google,limited,ip)
     if path=="/api/slots" and method=="GET":
+        if not config()[0]:return fail(start,"La agenda aún no está habilitada.","503 Service Unavailable","disabled")
         if limited("slots:"+ip,80):return fail(start,"Demasiadas solicitudes. Intente más tarde.","429 Too Many Requests")
         try:
             r=google("slots")

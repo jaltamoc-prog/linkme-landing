@@ -248,7 +248,7 @@ def handle(env,start,reply,google,limited,ip):
         if limited("admin-availability:"+ip,35,300):return send("429 Too Many Requests",availability_page(error="Demasiadas consultas. Intente más tarde."))
         if method=="GET":
             try:data=availability_clean(google("availability_read"))
-            except Exception:return send("503 Service Unavailable",availability_page(error="No se pudo consultar la disponibilidad. Compruebe que el Apps Script se haya actualizado a v1.4."))
+            except Exception:return send("503 Service Unavailable",availability_page(error="No se pudo consultar la disponibilidad. Revise la conexión con la agenda de Google."))
             try:q=parse_qs(env.get("QUERY_STRING",""),max_num_fields=6);week_index=min(6,max(0,int(q.get("semana",["0"])[0])));saved=q.get("guardado")==["1"]
             except (ValueError,TypeError):week_index=0;saved=False
             return send("200 OK",availability_page(data,saved=saved,week_index=week_index))
