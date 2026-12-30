@@ -56,6 +56,12 @@ def google(action,payload=None):
         low=raw.lower()
         print("FISCO_DIAG: response_shape html="+str(b"<html" in low)+" login="+str(any(x in low for x in (b"accounts.google.com",b"servicelogin",b"sign in",b"iniciar sesi")))+" permission="+str(any(x in low for x in (b"permission",b"permisos",b"access denied")))+" script_error="+str(any(x in low for x in (b"script function not found",b"referenceerror",b"exception",b"typeerror")))+" empty="+str(len(raw)==0),flush=True)
         print("FISCO_DIAG: not_found="+str(b"script function not found" in low)+" dopost="+str(b"dopost" in low)+" doget="+str(b"doget" in low)+" reference="+str(b"referenceerror" in low)+" type="+str(b"typeerror" in low)+" exception="+str(b"exception" in low)+" syntax="+str(b"syntaxerror" in low),flush=True)
+        text=raw.decode("utf-8","replace")
+        text=re.sub(r"(?is)<(script|style)\b[^>]*>.*?</\1>"," ",text)
+        text=html.unescape(re.sub(r"(?s)<[^>]*>"," ",text))
+        text=text.replace(secret,"[redacted]")
+        text=re.sub(r"https?://\S+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[A-Za-z0-9_-]{30,}","[redacted]",text)
+        print("FISCO_DIAG: google_page="+re.sub(r"\s+"," ",text).strip()[:300],flush=True)
         raise
     if not isinstance(result,dict) or "ok" not in result:raise ValueError("Respuesta inválida")
     return result
