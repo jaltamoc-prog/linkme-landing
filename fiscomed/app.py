@@ -50,37 +50,9 @@ def google(action,payload=None):
     with urlopen(req,timeout=32) as r:
         raw=r.read(25000001 if action=="report" else 150000)
         if action=="report" and len(raw)>25000000:raise ValueError("Reporte demasiado grande")
-    try:
-        result=json.loads(raw)
-    except json.JSONDecodeError:
-        low=raw.lower()
-        print("FISCO_DIAG: response_shape html="+str(b"<html" in low)+" login="+str(any(x in low for x in (b"accounts.google.com",b"servicelogin",b"sign in",b"iniciar sesi")))+" permission="+str(any(x in low for x in (b"permission",b"permisos",b"access denied")))+" script_error="+str(any(x in low for x in (b"script function not found",b"referenceerror",b"exception",b"typeerror")))+" empty="+str(len(raw)==0),flush=True)
-        print("FISCO_DIAG: not_found="+str(b"script function not found" in low)+" dopost="+str(b"dopost" in low)+" doget="+str(b"doget" in low)+" reference="+str(b"referenceerror" in low)+" type="+str(b"typeerror" in low)+" exception="+str(b"exception" in low)+" syntax="+str(b"syntaxerror" in low),flush=True)
-        text=raw.decode("utf-8","replace")
-        text=re.sub(r"(?is)<(script|style)\b[^>]*>.*?</\1>"," ",text)
-        text=html.unescape(re.sub(r"(?s)<[^>]*>"," ",text))
-        text=text.replace(secret,"[redacted]")
-        text=re.sub(r"https?://\S+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[A-Za-z0-9_-]{30,}","[redacted]",text)
-        print("FISCO_DIAG: google_page="+re.sub(r"\s+"," ",text).strip()[:300],flush=True)
-        raise
+    result=json.loads(raw)
     if not isinstance(result,dict) or "ok" not in result:raise ValueError("Respuesta inválida")
     return result
-def startup_agenda_diagnostic():
-    try:
-        r=google("availability_read")
-        import admin
-        if not r.get("ok"):
-            code=r.get("code") if r.get("code") in ("disabled","unauthorized","invalid","unavailable") else "other"
-            print("FISCO_DIAG: google_result="+str(code),flush=True)
-        else:
-            try:
-                admin.availability_clean(r)
-                print("FISCO_DIAG: availability_ok",flush=True)
-            except Exception as exc:
-                print("FISCO_DIAG: invalid_availability_type="+type(exc).__name__+" slot_count="+str(len(r.get("days",[{}])[0].get("slots",[])) if r.get("days") else 0),flush=True)
-    except Exception as exc:
-        print("FISCO_DIAG: connection_error="+type(exc).__name__+" http_status="+str(getattr(exc,"code","none")),flush=True)
-if os.getenv("RENDER")=="true": startup_agenda_diagnostic()
 def valid_booking(d):
     if not isinstance(d,dict) or d.get("website") or d.get("consent") is not True:return None
     fields={"name":100,"email":150,"phone":25,"category":30,"mode":20,"date":10,"time":5,"request_id":40}
